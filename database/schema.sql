@@ -1,0 +1,13 @@
+PRAGMA foreign_keys = ON;
+CREATE TABLE customers (id INTEGER PRIMARY KEY, first_name TEXT NOT NULL, last_name TEXT NOT NULL, phone TEXT, deleted_at TEXT);
+CREATE TABLE users (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL UNIQUE REFERENCES customers(id), email TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('user','manager','admin')), active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)));
+CREATE TABLE categories (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, deleted_at TEXT);
+CREATE TABLE locations (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, deleted_at TEXT);
+CREATE TABLE products (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id), category_id INTEGER NOT NULL REFERENCES categories(id), location_id INTEGER NOT NULL REFERENCES locations(id), title TEXT NOT NULL, description TEXT NOT NULL, found_date TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'available' CHECK(status IN ('available','reserved','returned')), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, returned_at TEXT, deleted_at TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id), proof TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','returned')), decision_note TEXT, handled_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT, deleted_at TEXT);
+CREATE TABLE order_lines (order_id INTEGER NOT NULL REFERENCES orders(id), product_id INTEGER NOT NULL REFERENCES products(id), PRIMARY KEY(order_id,product_id));
+CREATE TABLE audit_logs (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id), entity TEXT NOT NULL, entity_id INTEGER NOT NULL, action TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE INDEX idx_products_search ON products(status,category_id,location_id,found_date);
+CREATE INDEX idx_orders_customer ON orders(customer_id,status);
+CREATE INDEX idx_lines_product ON order_lines(product_id);

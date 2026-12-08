@@ -1,0 +1,10 @@
+erDiagram
+ CUSTOMER ||--o| USER : possede
+ CUSTOMER ||--o{ PRODUCT : declare
+ CATEGORY ||--o{ PRODUCT : classe
+ LOCATION ||--o{ PRODUCT : situe
+ CUSTOMER ||--o{ ORDER : reclame
+ ORDER ||--|{ ORDER_LINE : contient
+ PRODUCT ||--o{ ORDER_LINE : concerne
+ USER o|--o{ ORDER : traite
+ USER o|--o{ AUDIT_LOG : effectue
