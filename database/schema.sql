@@ -1,13 +1,82 @@
 PRAGMA foreign_keys = ON;
-CREATE TABLE customers (id INTEGER PRIMARY KEY, first_name TEXT NOT NULL, last_name TEXT NOT NULL, phone TEXT, deleted_at TEXT);
-CREATE TABLE users (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL UNIQUE REFERENCES customers(id), email TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('user','manager','admin')), active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)));
-CREATE TABLE categories (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, deleted_at TEXT);
-CREATE TABLE locations (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, deleted_at TEXT);
-CREATE TABLE products (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id), category_id INTEGER NOT NULL REFERENCES categories(id), location_id INTEGER NOT NULL REFERENCES locations(id), title TEXT NOT NULL, description TEXT NOT NULL, found_date TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'available' CHECK(status IN ('available','reserved','returned')), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, returned_at TEXT, deleted_at TEXT);
-CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id), proof TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','returned')), decision_note TEXT, handled_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT, deleted_at TEXT);
-CREATE TABLE order_lines (order_id INTEGER NOT NULL REFERENCES orders(id), product_id INTEGER NOT NULL REFERENCES products(id), PRIMARY KEY(order_id,product_id));
-CREATE TABLE audit_logs (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id), entity TEXT NOT NULL, entity_id INTEGER NOT NULL, action TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
-CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE INDEX idx_products_search ON products(status,category_id,location_id,found_date);
-CREATE INDEX idx_orders_customer ON orders(customer_id,status);
-CREATE INDEX idx_lines_product ON order_lines(product_id);
+
+CREATE TABLE users (
+    id INTEGER PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'user'
+        CHECK (role IN ('user', 'manager', 'admin')),
+    is_active INTEGER NOT NULL DEFAULT 1
+        CHECK (is_active IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE school_members (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER UNIQUE
+        REFERENCES users(id) ON DELETE SET NULL,
+    first_name TEXT NOT NULL,
+    last_name TEXT NOT NULL,
+    member_type TEXT NOT NULL
+        CHECK (member_type IN ('student', 'teacher', 'cleaner', 'supervisor')),
+    deleted_at TEXT
+);
+
+CREATE TABLE categories (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    deleted_at TEXT
+);
+
+CREATE TABLE locations (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    deleted_at TEXT
+);
+
+CREATE TABLE found_items (
+    id INTEGER PRIMARY KEY,
+    category_id INTEGER NOT NULL REFERENCES categories(id),
+    location_id INTEGER NOT NULL REFERENCES locations(id),
+    reported_by_id INTEGER NOT NULL REFERENCES school_members(id),
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    found_at TEXT NOT NULL CHECK (date(found_at) IS NOT NULL),
+    status TEXT NOT NULL DEFAULT 'available'
+        CHECK (status IN ('available', 'claimed', 'returned', 'archived')),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    returned_at TEXT,
+    deleted_at TEXT
+);
+
+CREATE TABLE claims (
+    id INTEGER PRIMARY KEY,
+    found_item_id INTEGER NOT NULL REFERENCES found_items(id),
+    claimant_id INTEGER NOT NULL REFERENCES school_members(id),
+    reviewed_by_id INTEGER REFERENCES users(id),
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'approved', 'rejected')),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at TEXT,
+    deleted_at TEXT
+);
+
+CREATE INDEX idx_members_user
+    ON school_members(user_id);
+
+CREATE INDEX idx_items_listing
+    ON found_items(status, category_id, location_id, found_at);
+
+CREATE INDEX idx_items_reporter
+    ON found_items(reported_by_id);
+
+CREATE INDEX idx_claims_item_status
+    ON claims(found_item_id, status);
+
+CREATE INDEX idx_claims_claimant
+    ON claims(claimant_id, created_at);
+
+-- Un seul demandeur peut avoir une réclamation approuvée par objet.
+CREATE UNIQUE INDEX uq_claim_one_approved_per_item
+    ON claims(found_item_id)
+    WHERE status = 'approved' AND deleted_at IS NULL;
