@@ -1,8 +1,39 @@
-INSERT INTO customers(id,first_name,last_name) VALUES (1,'Admin','Démo'),(2,'Gestionnaire','Démo'),(3,'Élève','Démo'),(4,'Personne','Exemple');
-INSERT INTO users(id,customer_id,email,password_hash,role) VALUES (1,1,'admin@example.test','$2y$12$R1v./S8D1pzv76eU95K0s.VJ3NKw5Bfiu9Fv5DcF0O/NNmTkXijxO','admin'),(2,2,'manager@example.test','$2y$12$R1v./S8D1pzv76eU95K0s.VJ3NKw5Bfiu9Fv5DcF0O/NNmTkXijxO','manager'),(3,3,'user@example.test','$2y$12$R1v./S8D1pzv76eU95K0s.VJ3NKw5Bfiu9Fv5DcF0O/NNmTkXijxO','user');
-INSERT INTO categories(name) VALUES ('Électronique'),('Fournitures'),('Vêtements'),('Autres');
-INSERT INTO locations(name) VALUES ('Bibliothèque'),('Salle informatique'),('Cour'),('Accueil');
-INSERT INTO products(customer_id,category_id,location_id,title,description,found_date) VALUES (3,1,2,'Clé USB','Couleur et inscription à vérifier',date('now')),(2,2,1,'Calculatrice','Marque et modèle à vérifier',date('now')),(3,3,3,'Veste','Taille et signe distinctif à vérifier',date('now'));
-INSERT INTO orders(customer_id,proof) VALUES (3,'Je peux préciser la marque et le modèle de la calculatrice.');
-INSERT INTO order_lines VALUES (1,2);
-INSERT INTO settings VALUES ('school_name','Établissement scolaire'),('instructions','Décrivez les signes distinctifs de votre objet. Présentez une preuve au gestionnaire lors de la restitution.');
+-- Mot de passe commun des comptes de démonstration : Demo2026!
+INSERT INTO users (id, email, password_hash, role) VALUES
+    (1, 'admin@example.test', '$2y$12$qNhQwpeyZw7yEQyoqqZVHenbRt1MoZeexvD1UMoOg9iTK1Xbw/8p.', 'administrateur'),
+    (2, 'manager@example.test', '$2y$12$qNhQwpeyZw7yEQyoqqZVHenbRt1MoZeexvD1UMoOg9iTK1Xbw/8p.', 'gestionnaire'),
+    (3, 'student@example.test', '$2y$12$qNhQwpeyZw7yEQyoqqZVHenbRt1MoZeexvD1UMoOg9iTK1Xbw/8p.', 'utilisateur');
+
+INSERT INTO school_members (id, user_id, first_name, last_name, member_type) VALUES
+    (1, 1, 'Admin', 'Démo', 'surveillant'),
+    (2, 2, 'Gestionnaire', 'Démo', 'surveillant'),
+    (3, 3, 'Élève', 'Démo', 'etudiant'),
+    (4, NULL, 'Personnel', 'Entretien', 'nettoyeur'),
+    (5, NULL, 'Professeur', 'Démo', 'professeur');
+
+INSERT INTO categories (id, name) VALUES
+    (1, 'Électronique'),
+    (2, 'Fournitures'),
+    (3, 'Vêtements'),
+    (4, 'Autres');
+
+INSERT INTO locations (id, name) VALUES
+    (1, 'Bibliothèque'),
+    (2, 'Salle informatique'),
+    (3, 'Cour'),
+    (4, 'Accueil');
+
+INSERT INTO found_items (
+    id, category_id, location_id, reported_by_id, title, description,
+    found_at, status, returned_at
+) VALUES
+    (1, 1, 2, 5, 'Clé USB', 'Couleur et inscription à vérifier.', date('now'), 'disponible', NULL),
+    (2, 2, 1, 4, 'Calculatrice', 'Marque et modèle à vérifier.', date('now'), 'reclame', NULL),
+    (3, 3, 3, 2, 'Veste', 'Taille et signe distinctif à vérifier.', date('now'), 'retourne', CURRENT_TIMESTAMP);
+
+INSERT INTO claims (
+    id, found_item_id, claimant_id, reviewed_by_id, status, reviewed_at
+) VALUES
+    (1, 1, 3, NULL, 'en attente', NULL),
+    (2, 2, 3, 2, 'approuve', CURRENT_TIMESTAMP),
+    (3, 3, 3, 2, 'approuve', CURRENT_TIMESTAMP);

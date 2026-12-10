@@ -4,8 +4,8 @@ CREATE TABLE users (
     id INTEGER PRIMARY KEY,
     email TEXT NOT NULL UNIQUE COLLATE NOCASE,
     password_hash TEXT NOT NULL,
-    role TEXT NOT NULL DEFAULT 'user'
-        CHECK (role IN ('user', 'manager', 'admin')),
+    role TEXT NOT NULL DEFAULT 'utilisateur'
+        CHECK (role IN ('utilisateur', 'gestionnaire', 'administrateur')),
     is_active INTEGER NOT NULL DEFAULT 1
         CHECK (is_active IN (0, 1)),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -18,7 +18,7 @@ CREATE TABLE school_members (
     first_name TEXT NOT NULL,
     last_name TEXT NOT NULL,
     member_type TEXT NOT NULL
-        CHECK (member_type IN ('student', 'teacher', 'cleaner', 'supervisor')),
+        CHECK (member_type IN ('etudiant', 'professeur', 'nettoyeur', 'surveillant')),
     deleted_at TEXT
 );
 
@@ -42,8 +42,8 @@ CREATE TABLE found_items (
     title TEXT NOT NULL,
     description TEXT NOT NULL,
     found_at TEXT NOT NULL CHECK (date(found_at) IS NOT NULL),
-    status TEXT NOT NULL DEFAULT 'available'
-        CHECK (status IN ('available', 'claimed', 'returned', 'archived')),
+    status TEXT NOT NULL DEFAULT 'disponible'
+        CHECK (status IN ('disponible', 'reclame', 'retourne', 'archive')),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     returned_at TEXT,
     deleted_at TEXT
@@ -54,8 +54,8 @@ CREATE TABLE claims (
     found_item_id INTEGER NOT NULL REFERENCES found_items(id),
     claimant_id INTEGER NOT NULL REFERENCES school_members(id),
     reviewed_by_id INTEGER REFERENCES users(id),
-    status TEXT NOT NULL DEFAULT 'pending'
-        CHECK (status IN ('pending', 'approved', 'rejected')),
+    status TEXT NOT NULL DEFAULT 'en attente'
+        CHECK (status IN ('en attente', 'approuve', 'rejete')),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     reviewed_at TEXT,
     deleted_at TEXT
@@ -79,4 +79,4 @@ CREATE INDEX idx_claims_claimant
 -- Un seul demandeur peut avoir une réclamation approuvée par objet.
 CREATE UNIQUE INDEX uq_claim_one_approved_per_item
     ON claims(found_item_id)
-    WHERE status = 'approved' AND deleted_at IS NULL;
+    WHERE status = 'approuve' AND deleted_at IS NULL;
