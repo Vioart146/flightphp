@@ -1,82 +1,96 @@
 PRAGMA foreign_keys = ON;
 
-CREATE TABLE users (
+CREATE TABLE utilisateurs (
     id INTEGER PRIMARY KEY,
-    email TEXT NOT NULL UNIQUE COLLATE NOCASE,
-    password_hash TEXT NOT NULL,
+    courriel TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    mot_de_passe_hash TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'utilisateur'
         CHECK (role IN ('utilisateur', 'gestionnaire', 'administrateur')),
-    is_active INTEGER NOT NULL DEFAULT 1
-        CHECK (is_active IN (0, 1)),
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    actif INTEGER NOT NULL DEFAULT 1
+        CHECK (actif IN (0, 1)),
+    cree_le TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE school_members (
+CREATE TABLE membres_ecole (
     id INTEGER PRIMARY KEY,
-    user_id INTEGER UNIQUE
-        REFERENCES users(id) ON DELETE SET NULL,
-    first_name TEXT NOT NULL,
-    last_name TEXT NOT NULL,
-    member_type TEXT NOT NULL
-        CHECK (member_type IN ('etudiant', 'professeur', 'nettoyeur', 'surveillant')),
-    deleted_at TEXT
+    utilisateur_id INTEGER UNIQUE
+        REFERENCES utilisateurs(id) ON DELETE SET NULL,
+    prenom TEXT NOT NULL,
+    nom TEXT NOT NULL,
+    type_membre TEXT NOT NULL
+        CHECK (type_membre IN ('etudiant', 'professeur', 'nettoyeur', 'surveillant')),
+    supprime_le TEXT
 );
 
 CREATE TABLE categories (
     id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-    deleted_at TEXT
+    nom TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    supprime_le TEXT
 );
 
-CREATE TABLE locations (
+CREATE TABLE lieux (
     id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-    deleted_at TEXT
+    nom TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    supprime_le TEXT
 );
 
-CREATE TABLE found_items (
+CREATE TABLE objets_trouves (
     id INTEGER PRIMARY KEY,
-    category_id INTEGER NOT NULL REFERENCES categories(id),
-    location_id INTEGER NOT NULL REFERENCES locations(id),
-    reported_by_id INTEGER NOT NULL REFERENCES school_members(id),
-    title TEXT NOT NULL,
+    categorie_id INTEGER NOT NULL REFERENCES categories(id),
+    lieu_id INTEGER NOT NULL REFERENCES lieux(id),
+    declare_par_id INTEGER NOT NULL REFERENCES membres_ecole(id),
+    titre TEXT NOT NULL,
     description TEXT NOT NULL,
-    found_at TEXT NOT NULL CHECK (date(found_at) IS NOT NULL),
-    status TEXT NOT NULL DEFAULT 'disponible'
-        CHECK (status IN ('disponible', 'reclame', 'retourne', 'archive')),
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    returned_at TEXT,
-    deleted_at TEXT
+    trouve_le TEXT NOT NULL CHECK (date(trouve_le) IS NOT NULL),
+    statut TEXT NOT NULL DEFAULT 'disponible'
+        CHECK (statut IN ('disponible', 'reclame', 'retourne', 'archive')),
+    cree_le TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    retourne_le TEXT,
+    supprime_le TEXT
 );
 
-CREATE TABLE claims (
+CREATE TABLE reclamations (
     id INTEGER PRIMARY KEY,
-    found_item_id INTEGER NOT NULL REFERENCES found_items(id),
-    claimant_id INTEGER NOT NULL REFERENCES school_members(id),
-    reviewed_by_id INTEGER REFERENCES users(id),
-    status TEXT NOT NULL DEFAULT 'en attente'
-        CHECK (status IN ('en attente', 'approuve', 'rejete')),
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    reviewed_at TEXT,
-    deleted_at TEXT
+    objet_trouve_id INTEGER NOT NULL REFERENCES objets_trouves(id),
+    reclamant_id INTEGER NOT NULL REFERENCES membres_ecole(id),
+    examine_par_id INTEGER REFERENCES utilisateurs(id),
+    statut TEXT NOT NULL DEFAULT 'en attente'
+        CHECK (statut IN ('en attente', 'approuve', 'rejete')),
+    cree_le TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    examine_le TEXT,
+    supprime_le TEXT
 );
 
-CREATE INDEX idx_members_user
-    ON school_members(user_id);
+CREATE TABLE journal_actions (
+    id INTEGER PRIMARY KEY,
+    utilisateur_id INTEGER REFERENCES utilisateurs(id),
+    entite TEXT NOT NULL,
+    entite_id INTEGER NOT NULL,
+    action TEXT NOT NULL,
+    cree_le TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 
-CREATE INDEX idx_items_listing
-    ON found_items(status, category_id, location_id, found_at);
+CREATE TABLE parametres (
+    cle TEXT PRIMARY KEY,
+    valeur TEXT NOT NULL
+);
 
-CREATE INDEX idx_items_reporter
-    ON found_items(reported_by_id);
+CREATE INDEX idx_membres_utilisateur
+    ON membres_ecole(utilisateur_id);
 
-CREATE INDEX idx_claims_item_status
-    ON claims(found_item_id, status);
+CREATE INDEX idx_objets_liste
+    ON objets_trouves(statut, categorie_id, lieu_id, trouve_le);
 
-CREATE INDEX idx_claims_claimant
-    ON claims(claimant_id, created_at);
+CREATE INDEX idx_objets_declarant
+    ON objets_trouves(declare_par_id);
+
+CREATE INDEX idx_reclamations_objet_statut
+    ON reclamations(objet_trouve_id, statut);
+
+CREATE INDEX idx_reclamations_reclamant
+    ON reclamations(reclamant_id, cree_le);
 
 -- Un seul demandeur peut avoir une réclamation approuvée par objet.
-CREATE UNIQUE INDEX uq_claim_one_approved_per_item
-    ON claims(found_item_id)
-    WHERE status = 'approuve' AND deleted_at IS NULL;
+CREATE UNIQUE INDEX uq_reclamation_approuvee_par_objet
+    ON reclamations(objet_trouve_id)
+    WHERE statut = 'approuve' AND supprime_le IS NULL;
