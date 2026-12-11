@@ -2,3 +2,4 @@
 /storage/*
 !/storage/.gitkeep
 /.env
+/docs/suivi-original.md
