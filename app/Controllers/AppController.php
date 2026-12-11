@@ -103,6 +103,7 @@ final class AppController
         }
     }
 
+    // 404 pour un identifiant inexistant
     private function find(string $table, int $id): array
     {
         $allowed = ['utilisateurs', 'membres_ecole', 'categories', 'lieux', 'objets_trouves', 'reclamations'];
@@ -224,6 +225,7 @@ final class AppController
         return array_column($this->all("SELECT id, {$column} FROM {$source} WHERE supprime_le IS NULL ORDER BY {$column}"), $column, 'id');
     }
 
+    // Pagination
     private function listing(string $title, string $sql, array $args, array $columns, string $base, ?string $new = null, array $filters = []): void
     {
         $page = max(1, min(100000, (int) $this->get('page', '1')));
@@ -270,22 +272,23 @@ final class AppController
         if ($this->u) {
             $this->go('/dashboard');
         }
-        $types = ['etudiant' => 'Étudiant', 'professeur' => 'Professeur', 'nettoyeur' => 'Personnel d’entretien', 'surveillant' => 'Surveillant'];
+        $memberTypes = ['etudiant' => 'Étudiant', 'professeur' => 'Professeur', 'nettoyeur' => 'Personnel d’entretien', 'surveillant' => 'Surveillant'];
         $this->form('Inscription', [
             $this->field('first_name', 'Prénom'),
             $this->field('last_name', 'Nom'),
-            $this->field('member_type', 'Type de membre', 'select', $types),
+            $this->field('member_type', 'Type de membre', 'select', $memberTypes),
             $this->field('email', 'Courriel', 'email'),
             $this->field('password', 'Mot de passe', 'password'),
-        ], function () use ($types): void {
+        ], function () use ($memberTypes): void {
             $first = $this->val('first_name');
             $last = $this->val('last_name');
             $email = $this->val('email');
             $type = $this->val('member_type');
             $password = $_POST['password'] ?? null;
-            $this->requireValue($first !== '' && $last !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) && isset($types[$type]) && is_string($password) && strlen($password) >= 10, 'Vérifiez votre nom, votre type de membre, votre courriel et votre mot de passe (10 caractères minimum).');
+            $this->requireValue($first !== '' && $last !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) && isset($memberTypes[$type]) && is_string($password) && strlen($password) >= 10, 'Vérifiez votre nom, votre type de membre, votre courriel et votre mot de passe (10 caractères minimum).');
             $this->tx(function () use ($first, $last, $email, $type, $password): void {
-                $this->q('INSERT INTO utilisateurs (courriel, mot_de_passe_hash) VALUES (?, ?)', [$email, password_hash($password, PASSWORD_DEFAULT)]);
+                // Le rôle est fixé côté serveur : le formulaire ne reçoit jamais un rôle administratif.
+                $this->q("INSERT INTO utilisateurs (courriel, mot_de_passe_hash, role) VALUES (?, ?, 'utilisateur')", [$email, password_hash($password, PASSWORD_DEFAULT)]);
                 $userId = (int) $this->db->lastInsertId();
                 $this->q('INSERT INTO membres_ecole (utilisateur_id, prenom, nom, type_membre) VALUES (?, ?, ?, ?)', [$userId, $first, $last, $type]);
             });
@@ -489,13 +492,19 @@ final class AppController
             $data['Description confidentielle'] = $item['description'];
         }
         $links = [];
+        $buttons = [];
         if ($row['statut'] === 'en attente' && !$row['supprime_le']) {
             $links['Modifier'] = "/claims/{$id}/edit";
         }
         if ($this->staff() && in_array($row['statut'], ['en attente', 'approuve'], true)) {
             $links['Traiter la réclamation'] = "/claims/{$id}/action";
         }
-        $this->view('Réclamation', 'detail', compact('data', 'links') + ['buttons' => [], 'back' => '/claims']);
+        $canDelete = ($row['statut'] === 'en attente' && (int) $row['reclamant_id'] === (int) ($this->u['member_id'] ?? 0))
+            || ($this->staff() && in_array($row['statut'], ['en attente', 'rejete'], true));
+        if ($canDelete && !$row['supprime_le']) {
+            $buttons[] = ['url' => "/claims/{$id}/delete", 'label' => 'Supprimer'];
+        }
+        $this->view('Réclamation', 'detail', compact('data', 'links', 'buttons') + ['back' => '/claims']);
     }
 
     public function claimForm(?int $id = null): void
@@ -567,6 +576,26 @@ final class AppController
         }, '/claims/' . $id);
     }
 
+    public function claimDelete(int $id): void
+    {
+        $this->guard();
+        $this->csrf();
+        try {
+            $this->tx(function () use ($id): void {
+                $claim = $this->find('reclamations', $id);
+                $isOwner = (int) $claim['reclamant_id'] === (int) ($this->u['member_id'] ?? 0);
+                $mayDelete = ($claim['statut'] === 'en attente' && ($isOwner || $this->staff()))
+                    || ($this->staff() && $claim['statut'] === 'rejete');
+                $this->requireValue(!$claim['supprime_le'] && $mayDelete, 'Cette réclamation ne peut pas être supprimée.');
+                $this->q('UPDATE reclamations SET supprime_le = CURRENT_TIMESTAMP WHERE id = ?', [$id]);
+                $this->audit('reclamations', $id, 'suppression_logique');
+            });
+            $this->go('/claims', 'Réclamation placée dans la corbeille.');
+        } catch (DomainException $exception) {
+            $this->go('/claims/' . $id, $exception->getMessage());
+        }
+    }
+
     private function directoryConfig(string $type): array
     {
         $this->guard('manager');
@@ -577,6 +606,7 @@ final class AppController
         return self::DIRECTORIES[$type];
     }
 
+    // Liste
     public function directory(string $type): void
     {
         $config = $this->directoryConfig($type);
@@ -593,6 +623,8 @@ final class AppController
         $this->listing($config['label'], $sql, $args, $columns, '/' . $type, '/' . $type . '/new', [$this->field('q', 'Recherche'), $this->field('trash', 'Corbeille', 'select', ['1' => 'Fiches supprimées'])]);
     }
 
+    // Detail
+
     public function directoryDetail(string $type, int $id): void
     {
         $config = $this->directoryConfig($type);
@@ -605,6 +637,8 @@ final class AppController
         $this->view($config['label'], 'detail', compact('data', 'links') + ['buttons' => [['url' => "/{$type}/{$id}/state", 'label' => $row['supprime_le'] ? 'Restaurer' : 'Supprimer']], 'back' => '/' . $type]);
     }
 
+    // Creation avec validation serveur
+    // modification
     public function directoryForm(string $type, ?int $id = null): void
     {
         $config = $this->directoryConfig($type);
@@ -651,6 +685,7 @@ final class AppController
         }, '/' . $type, $initial);
     }
 
+    // Suppression avec confirmation
     public function directoryState(string $type, int $id): void
     {
         $config = $this->directoryConfig($type);

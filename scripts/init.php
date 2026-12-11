@@ -60,7 +60,7 @@ try {
         throw new \RuntimeException('Le contrôle des clés étrangères a échoué.');
     }
 
-    $expectedTables = ['users', 'school_members', 'categories', 'locations', 'found_items', 'claims'];
+    $expectedTables = ['utilisateurs', 'membres_ecole', 'categories', 'lieux', 'objets_trouves', 'reclamations', 'journal_actions', 'parametres'];
     $statement = $db->query("SELECT name FROM sqlite_master WHERE type = 'table'");
     $createdTables = $statement->fetchAll(\PDO::FETCH_COLUMN);
     foreach ($expectedTables as $table) {

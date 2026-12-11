@@ -20,8 +20,9 @@ Flight::route('GET|POST /claims/new', fn() => $c->claimForm());
 Flight::route('GET /claims/@id:[0-9]+', fn($id) => $c->claimDetail((int) $id));
 Flight::route('GET|POST /claims/@id:[0-9]+/edit', fn($id) => $c->claimForm((int) $id));
 Flight::route('GET|POST /claims/@id:[0-9]+/action', fn($id) => $c->claimAction((int) $id));
+Flight::route('POST /claims/@id:[0-9]+/delete', fn($id) => $c->claimDelete((int) $id));
 
-$directories = ['customers', 'categories', 'locations'];
+$directories = ['membres_ecole', 'categories', 'lieux'];
 foreach ($directories as $type) {
     Flight::route('GET /' . $type, fn() => $c->directory($type));
     Flight::route('GET|POST /' . $type . '/new', fn() => $c->directoryForm($type));
