@@ -160,7 +160,7 @@ abstract class BaseController
         }
     }
 
-    protected function view(string $title, string $kind, array $data = []): void
+    protected function view(string $title, string $kind, array $viewData = []): void
     {
         $u = $this->u;
         $staff = $this->staff();
@@ -168,13 +168,13 @@ abstract class BaseController
         $csrf = $_SESSION['csrf'];
         $flash = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
-        extract($data, EXTR_SKIP);
+        extract($viewData, EXTR_SKIP);
         require __DIR__ . '/../Views/layout.php';
     }
 
     public function error(int $code, string $message): void
     {
-        http_response_code($code);
+        \Flight::response()->status($code);
         $this->view((string) $code, 'error', compact('message'));
     }
 

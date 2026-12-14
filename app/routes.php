@@ -44,4 +44,6 @@ Flight::route('POST /accounts/@id:[0-9]+', fn($id) => $controller(AdminControlle
 Flight::route('GET|POST /settings', fn() => $controller(AdminController::class)->settings());
 Flight::route('GET /history', fn() => $controller(AdminController::class)->history());
 
-Flight::map('notFound', fn() => $controller(HomeController::class)->error(404, 'Page introuvable.'));
+Flight::map('notFound', static function () use ($controller): void {
+    $controller(HomeController::class)->error(404, 'Page introuvable.');
+});
