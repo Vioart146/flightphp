@@ -6,64 +6,65 @@ CREATE TABLE utilisateurs (
     mot_de_passe_hash TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'utilisateur'
         CHECK (role IN ('utilisateur', 'gestionnaire', 'administrateur')),
-    actif INTEGER NOT NULL DEFAULT 1
-        CHECK (actif IN (0, 1)),
+    actif INTEGER NOT NULL DEFAULT 1 CHECK (actif IN (0, 1)),
     cree_le TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE membres_ecole (
+CREATE TABLE clients (
     id INTEGER PRIMARY KEY,
-    utilisateur_id INTEGER UNIQUE
-        REFERENCES utilisateurs(id) ON DELETE SET NULL,
+    utilisateur_id INTEGER UNIQUE REFERENCES utilisateurs(id) ON DELETE SET NULL,
     prenom TEXT NOT NULL,
     nom TEXT NOT NULL,
-    type_membre TEXT NOT NULL
-        CHECK (type_membre IN ('etudiant', 'professeur', 'nettoyeur', 'surveillant')),
-    supprime_le TEXT
+    courriel TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    telephone TEXT,
+    adresse TEXT,
+    cree_le TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TEXT
 );
 
 CREATE TABLE categories (
     id INTEGER PRIMARY KEY,
     nom TEXT NOT NULL UNIQUE COLLATE NOCASE,
-    supprime_le TEXT
-);
-
-CREATE TABLE lieux (
-    id INTEGER PRIMARY KEY,
-    nom TEXT NOT NULL UNIQUE COLLATE NOCASE,
-    supprime_le TEXT
-);
-
-CREATE TABLE objets_trouves (
-    id INTEGER PRIMARY KEY,
-    categorie_id INTEGER NOT NULL REFERENCES categories(id),
-    lieu_id INTEGER NOT NULL REFERENCES lieux(id),
-    declare_par_id INTEGER NOT NULL REFERENCES membres_ecole(id),
-    titre TEXT NOT NULL,
-    description TEXT NOT NULL,
-    trouve_le TEXT NOT NULL CHECK (date(trouve_le) IS NOT NULL),
-    statut TEXT NOT NULL DEFAULT 'disponible'
-        CHECK (statut IN ('disponible', 'reclame', 'retourne', 'archive')),
+    description TEXT,
     cree_le TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    retourne_le TEXT,
-    supprime_le TEXT
+    deleted_at TEXT
 );
 
-CREATE TABLE reclamations (
+CREATE TABLE produits (
     id INTEGER PRIMARY KEY,
-    objet_trouve_id INTEGER NOT NULL REFERENCES objets_trouves(id),
-    reclamant_id INTEGER NOT NULL REFERENCES membres_ecole(id),
-    examine_par_id INTEGER REFERENCES utilisateurs(id),
-    statut TEXT NOT NULL DEFAULT 'en attente'
-        CHECK (statut IN ('en attente', 'approuve', 'rejete')),
+    categorie_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+    nom TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    prix REAL NOT NULL CHECK (prix >= 0),
+    stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
     cree_le TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    examine_le TEXT,
-    supprime_le TEXT
+    modifie_le TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TEXT
+);
+
+CREATE TABLE commandes (
+    id INTEGER PRIMARY KEY,
+    client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE RESTRICT,
+    statut TEXT NOT NULL DEFAULT 'draft'
+        CHECK (statut IN ('draft', 'validated', 'delivered', 'cancelled')),
+    total REAL NOT NULL DEFAULT 0 CHECK (total >= 0),
+    cree_le TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    modifie_le TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TEXT
+);
+
+CREATE TABLE lignes_commande (
+    id INTEGER PRIMARY KEY,
+    commande_id INTEGER NOT NULL REFERENCES commandes(id) ON DELETE CASCADE,
+    produit_id INTEGER NOT NULL REFERENCES produits(id) ON DELETE RESTRICT,
+    quantite INTEGER NOT NULL CHECK (quantite > 0),
+    prix_unitaire REAL NOT NULL CHECK (prix_unitaire >= 0),
+    deleted_at TEXT
 );
 
 CREATE TABLE journal_actions (
     id INTEGER PRIMARY KEY,
-    utilisateur_id INTEGER REFERENCES utilisateurs(id),
+    utilisateur_id INTEGER REFERENCES utilisateurs(id) ON DELETE SET NULL,
     entite TEXT NOT NULL,
     entite_id INTEGER NOT NULL,
     action TEXT NOT NULL,
@@ -75,22 +76,55 @@ CREATE TABLE parametres (
     valeur TEXT NOT NULL
 );
 
-CREATE INDEX idx_membres_utilisateur
-    ON membres_ecole(utilisateur_id);
+CREATE INDEX idx_clients_nom ON clients(nom, prenom);
+CREATE INDEX idx_produits_categorie ON produits(categorie_id);
+CREATE INDEX idx_produits_nom ON produits(nom);
+CREATE INDEX idx_commandes_client_date ON commandes(client_id, cree_le);
+CREATE INDEX idx_commandes_statut_date ON commandes(statut, cree_le);
+CREATE INDEX idx_lignes_commande_commande ON lignes_commande(commande_id);
+CREATE INDEX idx_lignes_commande_produit ON lignes_commande(produit_id);
 
-CREATE INDEX idx_objets_liste
-    ON objets_trouves(statut, categorie_id, lieu_id, trouve_le);
+-- Les prix de ligne sont des instantanés : ils ne changent pas avec le prix du produit.
+-- Les déclencheurs gardent le total de commande égal à la somme des lignes actives.
+CREATE TRIGGER lignes_commande_total_insert
+AFTER INSERT ON lignes_commande
+BEGIN
+    UPDATE commandes
+    SET total = COALESCE((
+        SELECT SUM(quantite * prix_unitaire)
+        FROM lignes_commande
+        WHERE commande_id = NEW.commande_id AND deleted_at IS NULL
+    ), 0), modifie_le = CURRENT_TIMESTAMP
+    WHERE id = NEW.commande_id;
+END;
 
-CREATE INDEX idx_objets_declarant
-    ON objets_trouves(declare_par_id);
+CREATE TRIGGER lignes_commande_total_update
+AFTER UPDATE OF commande_id, quantite, prix_unitaire, deleted_at ON lignes_commande
+BEGIN
+    UPDATE commandes
+    SET total = COALESCE((
+        SELECT SUM(quantite * prix_unitaire)
+        FROM lignes_commande
+        WHERE commande_id = OLD.commande_id AND deleted_at IS NULL
+    ), 0), modifie_le = CURRENT_TIMESTAMP
+    WHERE id = OLD.commande_id;
+    UPDATE commandes
+    SET total = COALESCE((
+        SELECT SUM(quantite * prix_unitaire)
+        FROM lignes_commande
+        WHERE commande_id = NEW.commande_id AND deleted_at IS NULL
+    ), 0), modifie_le = CURRENT_TIMESTAMP
+    WHERE id = NEW.commande_id AND NEW.commande_id <> OLD.commande_id;
+END;
 
-CREATE INDEX idx_reclamations_objet_statut
-    ON reclamations(objet_trouve_id, statut);
-
-CREATE INDEX idx_reclamations_reclamant
-    ON reclamations(reclamant_id, cree_le);
-
--- Un seul demandeur peut avoir une réclamation approuvée par objet.
-CREATE UNIQUE INDEX uq_reclamation_approuvee_par_objet
-    ON reclamations(objet_trouve_id)
-    WHERE statut = 'approuve' AND supprime_le IS NULL;
+CREATE TRIGGER lignes_commande_total_delete
+AFTER DELETE ON lignes_commande
+BEGIN
+    UPDATE commandes
+    SET total = COALESCE((
+        SELECT SUM(quantite * prix_unitaire)
+        FROM lignes_commande
+        WHERE commande_id = OLD.commande_id AND deleted_at IS NULL
+    ), 0), modifie_le = CURRENT_TIMESTAMP
+    WHERE id = OLD.commande_id;
+END;
