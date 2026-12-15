@@ -5,33 +5,30 @@ final class HomeController extends BaseController
 {
     public function home(): void
     {
-        $rows = $this->all(
-            "SELECT o.id, c.nom AS category, l.nom AS location, o.trouve_le AS found_date
-             FROM objets_trouves o JOIN categories c ON c.id = o.categorie_id
-             JOIN lieux l ON l.id = o.lieu_id
-             WHERE o.supprime_le IS NULL AND o.statut = 'disponible'
-             ORDER BY o.id DESC LIMIT 12"
-        );
+        $products = $this->all("SELECT p.nom, p.description_produit, p.prix, c.nom AS category
+            FROM produits p JOIN categories c ON c.id = p.categorie_id
+            WHERE p.deleted_at IS NULL AND c.deleted_at IS NULL
+            ORDER BY p.id DESC LIMIT 8");
         $settings = array_column($this->all('SELECT cle, valeur FROM parametres'), 'valeur', 'cle');
-        $school = $settings['nom_ecole'] ?? 'Établissement scolaire';
-        $instructions = $settings['instructions'] ?? 'Adressez-vous à un gestionnaire pour réclamer un objet.';
-        $this->view('Objets retrouvés', 'home', compact('rows', 'instructions', 'school'));
+        $shop = $settings['nom_magasin'] ?? 'Paperstore';
+        $instructions = $settings['instructions'] ?? 'Découvrez notre catalogue de fournitures de papeterie.';
+        $this->view('Accueil', 'home', compact('products', 'instructions', 'shop'));
     }
 
     public function dashboard(): void
     {
         $this->guard();
-        $from = $this->get('from', date('Y-m-01'));
-        $to = $this->get('to', date('Y-m-d'));
-        $memberFilter = $this->staff() ? '' : ' AND declare_par_id = ' . (int) ($this->u['member_id'] ?? 0);
-        $stats = [];
-        foreach (['disponible' => 'Disponibles', 'reclame' => 'Réclamés', 'retourne' => 'Restitués'] as $status => $label) {
-            $dateColumn = $status === 'retourne' ? 'retourne_le' : 'cree_le';
-            $stats[$label] = (int) $this->q("SELECT COUNT(*) FROM objets_trouves WHERE supprime_le IS NULL AND statut = ? AND date({$dateColumn}) BETWEEN ? AND ? {$memberFilter}", [$status, $from, $to])->fetchColumn();
+        $orderFilter = $this->staff() ? '' : ' AND client_id = ' . (int) ($this->u['client_id'] ?? 0);
+        $stats = [
+            'Commandes en cours' => (int) $this->q("SELECT COUNT(*) FROM commandes WHERE deleted_at IS NULL AND statut IN ('draft', 'validated') {$orderFilter}")->fetchColumn(),
+            'Commandes livrées' => (int) $this->q("SELECT COUNT(*) FROM commandes WHERE deleted_at IS NULL AND statut = 'delivered' {$orderFilter}")->fetchColumn(),
+        ];
+        if ($this->staff()) {
+            $stats['Produits au catalogue'] = (int) $this->q('SELECT COUNT(*) FROM produits WHERE deleted_at IS NULL')->fetchColumn();
+            $stats['Produits en rupture'] = (int) $this->q('SELECT COUNT(*) FROM produits WHERE deleted_at IS NULL AND stock = 0')->fetchColumn();
+            $stats['Approvisionnements en cours'] = (int) $this->q("SELECT COUNT(*) FROM achats WHERE deleted_at IS NULL AND statut IN ('draft', 'ordered')")->fetchColumn();
+            $stats['Ventes validées (MGA)'] = number_format((float) $this->q("SELECT COALESCE(SUM(total), 0) FROM commandes WHERE deleted_at IS NULL AND statut IN ('validated', 'delivered')")->fetchColumn(), 0, ',', ' ');
         }
-        $claimMemberFilter = $this->staff() ? '' : ' AND reclamant_id = ' . (int) ($this->u['member_id'] ?? 0);
-        $stats['Réclamations en attente'] = (int) $this->q("SELECT COUNT(*) FROM reclamations WHERE supprime_le IS NULL AND statut = 'en attente' AND date(cree_le) BETWEEN ? AND ? {$claimMemberFilter}", [$from, $to])->fetchColumn();
-        $this->view('Tableau de bord', 'dashboard', compact('stats', 'from', 'to'));
+        $this->view('Tableau de bord', 'dashboard', compact('stats'));
     }
-
 }

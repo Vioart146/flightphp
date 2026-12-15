@@ -24,25 +24,22 @@ final class AuthController extends BaseController
         if ($this->u) {
             $this->go('/dashboard');
         }
-        $memberTypes = ['etudiant' => 'Étudiant', 'professeur' => 'Professeur', 'nettoyeur' => 'Personnel d’entretien', 'surveillant' => 'Surveillant'];
         $this->form('Inscription', [
             $this->field('first_name', 'Prénom'),
             $this->field('last_name', 'Nom'),
-            $this->field('member_type', 'Type de membre', 'select', $memberTypes),
             $this->field('email', 'Courriel', 'email'),
             $this->field('password', 'Mot de passe', 'password'),
-        ], function () use ($memberTypes): void {
+        ], function (): void {
             $first = $this->val('first_name');
             $last = $this->val('last_name');
             $email = $this->val('email');
-            $type = $this->val('member_type');
             $password = $_POST['password'] ?? null;
-            $this->requireValue($first !== '' && $last !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) && isset($memberTypes[$type]) && is_string($password) && strlen($password) >= 10, 'Vérifiez votre nom, votre type de membre, votre courriel et votre mot de passe (10 caractères minimum).');
-            $this->tx(function () use ($first, $last, $email, $type, $password): void {
+            $this->requireValue($first !== '' && $last !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) && is_string($password) && strlen($password) >= 10, 'Vérifiez votre nom, votre courriel et votre mot de passe (10 caractères minimum).');
+            $this->tx(function () use ($first, $last, $email, $password): void {
                 // Le rôle est fixé côté serveur : le formulaire ne reçoit jamais un rôle administratif.
-                $this->q("INSERT INTO utilisateurs (courriel, mot_de_passe_hash, role) VALUES (?, ?, 'utilisateur')", [$email, password_hash($password, PASSWORD_DEFAULT)]);
+                $this->q("INSERT INTO utilisateurs (courriel, mot_de_passe_hash, role_utilisateur) VALUES (?, ?, 'utilisateur')", [$email, password_hash($password, PASSWORD_DEFAULT)]);
                 $userId = (int) $this->db->lastInsertId();
-                $this->q('INSERT INTO membres_ecole (utilisateur_id, prenom, nom, type_membre) VALUES (?, ?, ?, ?)', [$userId, $first, $last, $type]);
+                $this->q('INSERT INTO clients (utilisateur_id, prenom, nom, courriel) VALUES (?, ?, ?, ?)', [$userId, $first, $last, $email]);
             });
             $this->go('/login', 'Compte créé.');
         }, '/');

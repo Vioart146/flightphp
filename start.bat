@@ -4,7 +4,7 @@ if not exist vendor\autoload.php (
  call composer install
  if errorlevel 1 goto fail
 )
-if not exist storage\lost-found.sqlite (
+if not exist storage\papeterie.sqlite (
  call php scripts\init.php
  if errorlevel 1 goto fail
 )

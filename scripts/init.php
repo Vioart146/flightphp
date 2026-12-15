@@ -40,7 +40,7 @@ if (!is_dir($storagePath) && !mkdir($storagePath, 0775, true) && !is_dir($storag
     exit(1);
 }
 
-$temporaryPath = $storagePath . '/lost-found-' . bin2hex(random_bytes(6)) . '.sqlite';
+$temporaryPath = $storagePath . '/papeterie-' . bin2hex(random_bytes(6)) . '.sqlite';
 $backupPath = null;
 $db = null;
 
@@ -60,7 +60,7 @@ try {
         throw new \RuntimeException('Le contrôle des clés étrangères a échoué.');
     }
 
-    $expectedTables = ['utilisateurs', 'clients', 'categories', 'produits', 'commandes', 'lignes_commande', 'journal_actions', 'parametres'];
+    $expectedTables = ['utilisateurs', 'clients', 'categories', 'produits', 'commandes', 'lignes_commande', 'fournisseurs', 'achats', 'lignes_achat', 'journal_actions', 'parametres'];
     $statement = $db->query("SELECT name FROM sqlite_master WHERE type = 'table'");
     $createdTables = $statement->fetchAll(\PDO::FETCH_COLUMN);
     foreach ($expectedTables as $table) {

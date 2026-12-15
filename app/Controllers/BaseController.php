@@ -8,28 +8,29 @@ abstract class BaseController
 {
     protected ?array $u;
 
-    protected const ITEM_STATUSES = [
-        'disponible' => 'Disponible',
-        'reclame' => 'Réclamé',
-        'retourne' => 'Retourné',
-        'archive' => 'Archivé',
+    protected const ORDER_STATUSES = [
+        'draft' => 'Brouillon',
+        'validated' => 'Validée',
+        'delivered' => 'Livrée',
+        'cancelled' => 'Annulée',
     ];
 
-    protected const CLAIM_STATUSES = [
-        'en attente' => 'En attente',
-        'approuve' => 'Approuvée',
-        'rejete' => 'Rejetée',
+    protected const PURCHASE_STATUSES = [
+        'draft' => 'Brouillon',
+        'ordered' => 'Commandée',
+        'received' => 'Reçue',
+        'cancelled' => 'Annulée',
     ];
 
     public function __construct(protected PDO $db)
     {
         $this->u = $this->one(
             "SELECT u.id, u.courriel AS email, u.mot_de_passe_hash AS password_hash,
-                    CASE u.role WHEN 'administrateur' THEN 'admin'
-                                WHEN 'gestionnaire' THEN 'manager' ELSE 'user' END AS role,
-                    m.id AS member_id, m.prenom AS first_name, m.nom AS last_name
+                    CASE u.role_utilisateur WHEN 'administrateur' THEN 'admin'
+                                            WHEN 'gestionnaire' THEN 'manager' ELSE 'user' END AS role,
+                    c.id AS client_id, c.prenom AS first_name, c.nom AS last_name
              FROM utilisateurs u
-             LEFT JOIN membres_ecole m ON m.utilisateur_id = u.id AND m.supprime_le IS NULL
+             LEFT JOIN clients c ON c.utilisateur_id = u.id AND c.deleted_at IS NULL
              WHERE u.id = ? AND u.actif = 1",
             [$_SESSION['uid'] ?? 0]
         );
@@ -83,9 +84,9 @@ abstract class BaseController
         }
     }
 
-    protected function own(array $row, string $memberKey = 'reclamant_id'): void
+    protected function own(array $row, string $ownerKey = 'client_id'): void
     {
-        if (!$this->staff() && (int) $row[$memberKey] !== (int) ($this->u['member_id'] ?? 0)) {
+        if (!$this->staff() && (int) $row[$ownerKey] !== (int) ($this->u['client_id'] ?? 0)) {
             $this->error(403, 'Accès refusé.');
             exit;
         }
@@ -93,7 +94,7 @@ abstract class BaseController
 
     protected function find(string $table, int $id): array
     {
-        $allowed = ['utilisateurs', 'membres_ecole', 'categories', 'lieux', 'objets_trouves', 'reclamations'];
+        $allowed = ['utilisateurs', 'clients', 'categories', 'produits', 'commandes', 'lignes_commande', 'fournisseurs', 'achats', 'lignes_achat'];
         if (!in_array($table, $allowed, true)) {
             throw new \LogicException('Table non autorisée.');
         }
@@ -134,7 +135,7 @@ abstract class BaseController
     protected function audit(string $entity, int $id, string $action): void
     {
         $this->q(
-            'INSERT INTO journal_actions (utilisateur_id, entite, entite_id, action) VALUES (?, ?, ?, ?)',
+            'INSERT INTO journal_actions (utilisateur_id, entite, entite_id, action_faite) VALUES (?, ?, ?, ?)',
             [$this->u['id'] ?? null, $entity, $id, $action]
         );
     }
@@ -169,7 +170,7 @@ abstract class BaseController
         $flash = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
         extract($viewData, EXTR_SKIP);
-        require __DIR__ . '/../Views/layout.php';
+        require __DIR__ . '/../Views/layouts/main.php';
     }
 
     public function error(int $code, string $message): void
@@ -185,6 +186,17 @@ abstract class BaseController
         if ($this->post()) {
             $this->csrf();
             $values = $_POST;
+            if (isset($_POST['product_ids'], $_POST['quantities']) && is_array($_POST['product_ids']) && is_array($_POST['quantities'])) {
+                $costs = is_array($_POST['unit_costs'] ?? null) ? $_POST['unit_costs'] : [];
+                $values['items'] = [];
+                foreach ($_POST['product_ids'] as $index => $productId) {
+                    $values['items'][] = [
+                        'product_id' => $productId,
+                        'quantity' => $_POST['quantities'][$index] ?? '',
+                        'unit_cost' => $costs[$index] ?? '',
+                    ];
+                }
+            }
             try {
                 $handler();
             } catch (DomainException $exception) {
@@ -204,12 +216,12 @@ abstract class BaseController
 
     protected function options(string $table): array
     {
-        $allowed = ['categories' => ['categories', 'nom'], 'locations' => ['lieux', 'nom']];
+        $allowed = ['categories' => ['categories', 'nom']];
         if (!isset($allowed[$table])) {
             return [];
         }
         [$source, $column] = $allowed[$table];
-        return array_column($this->all("SELECT id, {$column} FROM {$source} WHERE supprime_le IS NULL ORDER BY {$column}"), $column, 'id');
+        return array_column($this->all("SELECT id, {$column} FROM {$source} WHERE deleted_at IS NULL ORDER BY {$column}"), $column, 'id');
     }
 
     protected function listing(string $title, string $sql, array $args, array $columns, string $base, ?string $new = null, array $filters = []): void

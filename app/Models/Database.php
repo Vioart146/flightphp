@@ -6,7 +6,7 @@ use PDO;
 final class Database {
     public static function path(): string
     {
-        return dirname(__DIR__, 2) . '/storage/lost-found.sqlite';
+        return dirname(__DIR__, 2) . '/storage/papeterie.sqlite';
     }
 
     public static function connect(?string $path = null): PDO
