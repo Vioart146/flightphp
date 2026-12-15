@@ -3,3 +3,9 @@
 !/storage/.gitkeep
 /.env
 /docs/suivi-original.md
+/docs/conception.md
+/docs/maquettes.html
+/docs/notes-recherche.md
+/docs/schema.dot
+
+/docs/*
